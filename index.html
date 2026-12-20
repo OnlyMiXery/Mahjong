@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mahjong Solitär</title>
+<meta name="description" content="Mahjong Solitär – allein oder zu zweit online im Browser spielen.">
+<meta name="theme-color" content="#14492f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="theme-classic">
+<div id="bg"></div>
+
+<!-- Obere Leiste -->
+<div id="bar">
+  <div id="msg" data-i18n="game.connecting">Verbinde...</div>
+  <button id="chatbtn" hidden data-i18n-title="chat.title">💬<span id="chatbadge" hidden></span></button>
+  <button id="themebtn" data-i18n-title="theme.title">🎨</button>
+  <button id="musicbtn" data-i18n-title="music.title">🎵</button>
+  <button id="soundbtn">🔊</button>
+  <button id="leavebtn" hidden data-i18n="game.leave">Verlassen</button>
+</div>
+<div id="musicmenu" hidden>
+  <div class="mm-title" data-i18n="music.title"></div>
+  <label><input type="radio" name="mus" value="off"> <span data-i18n="music.off"></span></label>
+  <label><input type="radio" name="mus" value="soft"> <span data-i18n="music.soft"></span></label>
+  <label><input type="radio" name="mus" value="fast"> <span data-i18n="music.fast"></span></label>
+  <label class="mm-row"><span data-i18n="music.volume"></span> <input type="range" id="musvol" min="0" max="1" step="0.05"></label>
+  <div class="mm-note" data-i18n="music.note"></div>
+</div>
+<div id="verwarn" hidden data-i18n="game.verwarn"></div>
+
+<!-- Startseite -->
+<div id="home" class="screen">
+  <h2 data-i18n="home.title">Mahjong Solitär</h2>
+  <input id="name" data-i18n-ph="home.name" maxlength="16" autocomplete="nickname">
+  <input id="pin" data-i18n-ph="home.pin" maxlength="8" inputmode="numeric" autocomplete="off">
+  <div class="small" data-i18n="home.pinhelp"></div>
+  <button id="createbtn" data-i18n="home.create"></button>
+  <hr style="width:100%">
+  <input id="code" data-i18n-ph="home.code" maxlength="4" autocomplete="off">
+  <button id="joinbtn" data-i18n="home.join"></button>
+  <div class="small" data-i18n="home.rejoin"></div>
+  <hr style="width:100%">
+  <button id="themehome"></button>
+  <button id="scorehome" data-i18n="home.scores"></button>
+  <button id="helphome" data-i18n="home.help"></button>
+  <button id="installbtn" hidden data-i18n="home.install"></button>
+  <div id="langrow"><button data-lang="de">Deutsch</button><button data-lang="en">English</button></div>
+  <div id="legal" hidden>
+    <a href="/impressum" target="_blank" rel="noopener" data-i18n="home.impressum"></a> ·
+    <a href="/datenschutz" target="_blank" rel="noopener" data-i18n="home.privacy"></a>
+  </div>
+</div>
+
+<!-- Bestenliste -->
+<div id="scores" class="overlay" hidden>
+  <div class="ts-inner">
+    <div class="ts-kicker" data-i18n="sb.kicker"></div>
+    <h1 class="ts-title" data-i18n="sb.title"></h1>
+    <div class="ts-sub" id="scoredate"></div>
+    <div class="sb-head" data-i18n="sb.best"></div>
+    <div id="sbbest" class="sb-list"></div>
+    <div class="sb-head" data-i18n="sb.total"></div>
+    <div id="sbtotal" class="sb-list"></div>
+    <div class="ts-sub" style="font-size:12px" data-i18n="sb.note"></div>
+    <button id="scoreclose" class="sb-close" data-i18n="sb.close"></button>
+  </div>
+</div>
+
+<!-- Theme-Auswahl -->
+<div id="themes" class="overlay" hidden>
+  <div class="ts-inner">
+    <div class="ts-kicker" data-i18n="theme.kicker"></div>
+    <h1 class="ts-title" data-i18n="theme.title"></h1>
+    <div class="ts-sub" data-i18n="theme.sub"></div>
+    <div id="themelist" style="display:flex;flex-direction:column;gap:12px"></div>
+    <button id="themego"></button>
+    <button id="themeback" data-i18n="theme.cancel"></button>
+  </div>
+</div>
+
+<!-- Spielanleitung -->
+<div id="tutorial" class="overlay" hidden>
+  <div class="ts-inner tut-inner">
+    <div class="tut-dots" id="tutdots"></div>
+    <div class="tut-pic" id="tutpic"></div>
+    <h1 class="ts-title" id="tuttitle"></h1>
+    <div class="tut-text" id="tuttext"></div>
+    <div class="tut-nav">
+      <button id="tutback" data-i18n="tut.back"></button>
+      <button id="tutnext" class="tut-primary"></button>
+    </div>
+    <button id="tutskip" class="tut-skip" data-i18n="tut.skip"></button>
+  </div>
+</div>
+
+<!-- Chat -->
+<div id="chatpanel" hidden>
+  <div class="chat-head"><b data-i18n="chat.title"></b><button id="chatclose">✕</button></div>
+  <div id="chatlog"></div>
+  <div class="chat-emotes" id="chatemotes"></div>
+  <form id="chatform" autocomplete="off">
+    <input id="chatinput" maxlength="200" data-i18n-ph="chat.ph">
+    <button type="submit" data-i18n="chat.send"></button>
+  </form>
+</div>
+
+<!-- Lobby -->
+<div id="lobby" class="screen" hidden>
+  <div data-i18n="lobby.code"></div>
+  <div id="lobbycode"></div>
+  <div data-i18n="lobby.link"></div>
+  <div id="lobbylink"></div>
+  <div data-i18n="lobby.players"></div>
+  <div id="lobbyplayers"></div>
+
+  <div class="setrow">
+    <label for="modeSel" data-i18n="lobby.mode"></label>
+    <select id="modeSel">
+      <option value="shared" data-i18n="mode.shared"></option>
+      <option value="coop" data-i18n="mode.coop"></option>
+      <option value="versus" data-i18n="mode.versus"></option>
+    </select>
+  </div>
+  <div class="setrow">
+    <label for="limitSel" data-i18n="lobby.limit"></label>
+    <select id="limitSel">
+      <option value="0" data-i18n="limit.0"></option>
+      <option value="60" data-i18n="limit.60"></option>
+      <option value="180" data-i18n="limit.180"></option>
+      <option value="300" data-i18n="limit.300"></option>
+      <option value="600" data-i18n="limit.600"></option>
+    </select>
+  </div>
+  <div class="setrow" id="rankRow">
+    <label for="rankSel" data-i18n="lobby.rank"></label>
+    <select id="rankSel">
+      <option value="points" data-i18n="rank.points"></option>
+      <option value="tiles" data-i18n="rank.tiles"></option>
+    </select>
+  </div>
+  <div class="setrow" id="botRow">
+    <label data-i18n="lobby.bot"></label>
+    <div class="botline">
+      <select id="botSel">
+        <option value="easy" data-i18n="bot.easy"></option>
+        <option value="medium" data-i18n="bot.medium" selected></option>
+        <option value="hard" data-i18n="bot.hard"></option>
+      </select>
+      <button id="addbotbtn" data-i18n="lobby.addbot"></button>
+      <button id="removebotsbtn" data-i18n="lobby.removebots" hidden></button>
+    </div>
+  </div>
+  <div id="modeHelp" class="helpbox"></div>
+  <div class="helpbox" id="timeHelp"></div>
+  <div class="helpbox" data-i18n="help.points"></div>
+  <div class="helpbox" data-i18n="help.stack"></div>
+
+  <button id="startbtn" data-i18n="lobby.start"></button>
+  <div id="waittext" data-i18n="lobby.wait"></div>
+</div>
+
+<!-- Spiel -->
+<div id="game" class="screen" hidden>
+  <div id="gamehead">
+  <div id="info">
+    <div id="timer" hidden></div>
+    <div id="team" hidden></div>
+  </div>
+  <div id="score"></div>
+  <div id="tools">
+    <button id="hintbtn"></button>
+    <button id="putbackbtn" hidden></button>
+    <button id="shufflebtn" hidden data-i18n="game.shuffle"></button>
+    <button id="pausebtn"></button>
+  </div>
+  </div>
+  <div id="result" hidden>
+    <div id="resulttext"></div>
+    <button id="rematchbtn" data-i18n="game.rematch"></button>
+    <button id="lobbybtn" data-i18n="game.tolobby"></button>
+    <button id="scoreresult" data-i18n="home.scores"></button>
+    <div id="rematchwait" data-i18n="game.waithost"></div>
+  </div>
+  <div id="playarea">
+    <div id="stackbox">
+      <div id="stacktitle" data-i18n="game.stack"></div>
+      <div id="stack"></div>
+      <div id="partnerbox" hidden>
+        <div class="ptitle" data-i18n="game.partner"></div>
+        <div id="partnertop"></div>
+      </div>
+    </div>
+    <div id="me">
+      <div id="mytitle" class="ftitle" hidden></div>
+      <div id="wrap">
+        <div id="board"></div>
+        <div id="pausebox" hidden data-i18n="game.paused"></div>
+      </div>
+    </div>
+    <div id="opp" hidden>
+      <div id="opptitle" class="ftitle"></div>
+      <div id="wrap2"><div id="board2"></div></div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/socket.io.min.js"></script>
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/themes.js"></script>
+<script src="/static/js/sound.js"></script>
+<script src="/static/js/music.js"></script>
+<script src="/static/js/game.js"></script>
+</body>
+</html>
