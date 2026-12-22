@@ -8,6 +8,7 @@ mahjong/
   test_game.py         Logiktests:  python test_game.py
   schriften_holen.py   lädt die Theme-Schriften einmalig herunter
   requirements.txt     Pakete für den Online-Server
+  levels/              Levels als JSON-Dateien (Pyramide, Festung, Turm, Schmetterling + deine eigenen)
   static/
     index.html         Seitengerüst
     css/style.css      Aussehen (alle Themes)
@@ -16,6 +17,7 @@ mahjong/
     js/sound.js        Ton-Effekte
     js/music.js        Hintergrundmusik
     js/game.js         Bedienung, Chat, Anleitung, App
+    editor.html, js/editor.js   Level-Editor (Adresse: /editor)
     socket.io.min.js   (hast du schon – bleibt wie sie ist)
     fonts/             entsteht durch schriften_holen.py
     icons/             App-Icons
@@ -41,6 +43,14 @@ Dann http://localhost:5000 öffnen. Die Bestenliste landet lokal in `scores.db`.
 3. Bei Render im Web Service → „Environment“ → Variable `DATABASE_URL` mit dieser Adresse anlegen → speichern.
 4. Render startet neu. Im Log steht dann „Bestenliste: Postgres-Datenbank“.
 Ohne `DATABASE_URL` nutzt der Server die Datei `scores.db` (auf Render gelöscht beim Einschlafen).
+
+## Eigene Levels bauen
+1. Spiel öffnen und auf der Startseite „🛠 Level-Editor“ antippen (oder `/editor` an die Adresse hängen).
+2. Steine setzen (Ebene 0, dann 1, 2 …), oben prüfen: gerade Anzahl + lösbar. „▶ Probespielen“ zum Testen.
+3. „💾 Speichern“ → Datei wie `mein-level.json` kommt in den Ordner `levels/`.
+4. Zu GitHub hochladen: `github.com/DEIN-NAME/DEIN-REPO/upload/main/levels` → Datei hineinziehen → „Commit changes“.
+5. Render startet neu, im Log steht `Levels geladen: …` – das Level ist in der Lobby wählbar.
+Ein fehlerhaftes Level wird beim Start übersprungen (Grund steht im Log), das Spiel läuft trotzdem.
 
 ## Einstellungen
 - Werte wie Strafpunkte, Zeitbonus, Speed-Faktor, Bot-Tempo, Chat-Länge: oben in `server.py`.

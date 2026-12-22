@@ -1,4 +1,6 @@
 """game.py - Spiellogik fuer Mahjong-Solitaer (ohne Server, ohne Grafik)."""
+import json
+import os
 import random
 
 # Jede Kachel belegt 2x2 Einheiten. Position = (x, y, z).
@@ -69,12 +71,114 @@ def is_free(pos, present):
     return not (links and rechts)
 
 
+# ---------------------------------------------------------------------------
+# Levels: ein Level ist eine Liste von Positionen (x, y, z) in halben Steinen.
+# Jeder Stein belegt 2x2 Felder. z = Ebene, 0 = unten.
+# ---------------------------------------------------------------------------
+MAX_TILES = 144
+
+
+def normalize(tiles):
+    """Verschiebt ein Layout so, dass es bei x=0 und y=0 beginnt."""
+    tiles = [tuple(int(v) for v in t) for t in tiles]
+    if not tiles:
+        return []
+    mx = min(t[0] for t in tiles)
+    my = min(t[1] for t in tiles)
+    return sorted((x - mx, y - my, z) for x, y, z in tiles)
+
+
+def check_layout(tiles):
+    """Prueft ein Layout. Gibt eine Fehlerbeschreibung zurueck oder None."""
+    if len(tiles) < 2:
+        return "zu wenige Steine"
+    if len(tiles) > MAX_TILES:
+        return f"mehr als {MAX_TILES} Steine"
+    if len(tiles) % 2:
+        return "ungerade Anzahl Steine"
+    if len(set(tiles)) != len(tiles):
+        return "doppelte Positionen"
+    belegt = {}   # (feldx, feldy, z) -> Stein
+    for t in tiles:
+        x, y, z = t
+        if x < 0 or y < 0 or z < 0 or x > 80 or y > 80 or z > 9:
+            return f"Position ausserhalb des Bereichs: {t}"
+        for dx in (0, 1):
+            for dy in (0, 1):
+                f = (x + dx, y + dy, z)
+                if f in belegt:
+                    return f"Steine ueberlappen: {belegt[f]} und {t}"
+                belegt[f] = t
+    for x, y, z in tiles:
+        if z > 0:
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    if (x + dx, y + dy, z - 1) not in belegt:
+                        return f"Stein schwebt in der Luft: {(x, y, z)}"
+    return None
+
+
+def layout_dims(tiles):
+    """Groesse eines Layouts: groesstes x, y und z."""
+    return {"a": max(t[0] for t in tiles), "b": max(t[1] for t in tiles),
+            "z": max(t[2] for t in tiles)}
+
+
+def pairs_for(n, rng):
+    """Waehlt n/2 Kachelpaare aus dem vollen Satz (72 Paare)."""
+    pairs = face_pairs()
+    rng.shuffle(pairs)
+    return pairs[:n // 2]
+
+
+def can_deal(tiles, versuche=60, seed=0):
+    """True, wenn sich das Layout loesbar austeilen laesst."""
+    try:
+        Board(seed=seed, layout=tiles, versuche=versuche)
+        return True
+    except ValueError:
+        return False
+
+
+def load_levels(ordner):
+    """Laedt die eingebaute Schildkroete und alle Levels aus ordner/*.json.
+    Gibt ein Dict id -> {"name", "tiles", "builtin"} zurueck."""
+    levels = {"turtle": {"name": "", "tiles": sorted(LAYOUT), "builtin": True}}
+    if not os.path.isdir(ordner):
+        return levels
+    for datei in sorted(os.listdir(ordner)):
+        if not datei.lower().endswith(".json"):
+            continue
+        lid = os.path.splitext(datei)[0].lower()
+        lid = "".join(c for c in lid if c.isalnum() or c in "-_")[:40]
+        if not lid or lid in levels:
+            continue
+        try:
+            with open(os.path.join(ordner, datei), encoding="utf-8") as f:
+                daten = json.load(f)
+            tiles = normalize(daten["tiles"])
+            name = str(daten.get("name") or lid)[:40]
+        except Exception as e:
+            print(f"Level {datei} uebersprungen: kann nicht gelesen werden ({e})")
+            continue
+        fehler = check_layout(tiles)
+        if fehler is None and not can_deal(tiles):
+            fehler = "laesst sich nicht loesbar austeilen"
+        if fehler:
+            print(f"Level {datei} uebersprungen: {fehler}")
+            continue
+        levels[lid] = {"name": name, "tiles": tiles, "builtin": bool(daten.get("builtin"))}
+    return levels
+
+
 class Board:
-    def __init__(self, seed=None):
+    def __init__(self, seed=None, layout=None, versuche=200):
         self.rng = random.Random(seed)
+        self.layout = sorted(layout) if layout else sorted(LAYOUT)
+        self.dims = layout_dims(self.layout)
         self.faces = {}      # Position -> Kachelart (nur noch vorhandene)
         self.solution = []   # eine moegliche Loesung (Liste von Positions-Tupeln)
-        self._deal()
+        self._deal(versuche)
 
     def _deal_backward(self, positionen, items):
         """Rueckwaerts austeilen. items = Liste von Paaren (a, b) oder
@@ -95,15 +199,16 @@ class Board:
             solution.append(tuple(plaetze))
         return faces, solution
 
-    def _deal(self):
-        """Wiederholt, bis ein Brett ohne Sackgasse entsteht."""
-        while True:
-            pairs = face_pairs()
-            self.rng.shuffle(pairs)
-            ergebnis = self._deal_backward(set(LAYOUT), pairs)
+    def _deal(self, versuche):
+        """Wiederholt, bis ein Brett ohne Sackgasse entsteht.
+        Klappt es nach `versuche` Versuchen nicht: ValueError."""
+        for _ in range(versuche):
+            pairs = pairs_for(len(self.layout), self.rng)
+            ergebnis = self._deal_backward(set(self.layout), pairs)
             if ergebnis is not None:
                 self.faces, self.solution = ergebnis
                 return
+        raise ValueError("Layout laesst sich nicht loesbar austeilen")
 
     def reshuffle(self, versuche=300):
         """Verteilt die verbliebenen Kacheln neu.

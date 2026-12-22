@@ -116,4 +116,33 @@ for seed in range(30):
         assert ok, f"Seed {seed}: {msg}"
     assert e.is_won()
 
+# 12) Levels: Pruefung, Laden, Austeilen mit weniger Steinen
+from game import check_layout, load_levels, normalize
+import os
+assert check_layout(sorted(LAYOUT)) is None
+assert check_layout([(0, 0, 0)]) == "zu wenige Steine"
+assert check_layout([(0, 0, 0), (2, 0, 0), (4, 0, 0)]) == "ungerade Anzahl Steine"
+assert check_layout([(0, 0, 0), (1, 0, 0)]).startswith("Steine ueberlappen")
+assert check_layout([(0, 0, 0), (4, 0, 1)]).startswith("Stein schwebt")
+assert normalize([(4, 6, 0), (6, 6, 0)]) == [(0, 0, 0), (2, 0, 0)]
+levels = load_levels(os.path.join(os.path.dirname(os.path.abspath(__file__)), "levels"))
+assert "turtle" in levels
+for lid, lv in levels.items():
+    for seed in range(5):
+        f = Board(seed=seed, layout=lv["tiles"])
+        assert len(f.faces) == len(lv["tiles"])
+        for p1, p2 in f.solution:
+            face, msg = f.take(p1)
+            assert face is not None, f"{lid}: {msg}"
+            ok, msg = f.remove_with(p2, face)
+            assert ok, f"{lid}: {msg}"
+        assert f.is_won()
+print("Levels geprueft:", ", ".join(f"{k} ({len(v['tiles'])})" for k, v in levels.items()))
+# Ein Turm aus 2 Steinen uebereinander ist nicht loesbar austeilbar
+try:
+    Board(seed=1, layout=[(0, 0, 0), (0, 0, 1)], versuche=20)
+    raise AssertionError("haette ValueError geben muessen")
+except ValueError:
+    pass
+
 print("Alle Tests bestanden!")

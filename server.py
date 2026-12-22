@@ -28,10 +28,10 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask, request, send_from_directory, make_response
+from flask import Flask, request, send_from_directory, make_response, jsonify
 from flask_socketio import SocketIO
 
-from game import Board, is_free, match_key
+from game import Board, is_free, match_key, load_levels
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -45,7 +45,7 @@ socketio = SocketIO(app, async_mode="threading", ping_interval=10, ping_timeout=
 # =====================================================================
 # EINSTELLUNGEN (hier kannst du Werte anpassen)
 # =====================================================================
-VERSION = 10            # muss zu CLIENT_VERSION in static/js/game.js passen
+VERSION = 11            # muss zu CLIENT_VERSION in static/js/game.js passen
 MAX_PLAYERS = 2         # Spieler pro Raum (Bots zählen mit)
 HINTS_PER_GAME = 3      # Hinweise pro Spieler und Spiel
 STACK_MAX = 4           # so viele Steine passen in den Speicher
@@ -66,7 +66,15 @@ LIMITS = (0, 60, 180, 300, 600)   # Sekunden, 0 = kein Limit
 SPEED_LIMIT = 60        # Speed-Modus: 60 Sekunden ...
 SPEED_FACTOR = 2        # ... und doppelte Punkte für jedes Paar
 RANKINGS = ("points", "tiles")
-DEFAULT_SETTINGS = {"mode": "shared", "limit": 0, "ranking": "points"}
+DEFAULT_SETTINGS = {"mode": "shared", "limit": 0, "ranking": "points", "level": "turtle"}
+
+# Levels: Schildkröte + alle Dateien aus dem Ordner levels/ (siehe Level-Editor unter /editor)
+LEVELS = load_levels(os.path.join(BASE_DIR, "levels"))
+# Reihenfolge in der Lobby: Schildkröte, mitgelieferte Levels, eigene Levels
+LEVEL_LIST = [{"id": lid, "name": lv["name"], "n": len(lv["tiles"]), "builtin": lv["builtin"]}
+              for lid, lv in sorted(LEVELS.items(),
+                                    key=lambda kv: (kv[0] != "turtle", not kv[1]["builtin"], kv[1]["name"].lower()))]
+print(f"Levels geladen: {len(LEVELS)} ({', '.join(LEVELS)})")
 
 # Bots: Wartezeit zwischen zwei Zügen (Sekunden) und Fehlerquote
 BOT_LEVELS = {
@@ -314,13 +322,14 @@ def humans(room):
 
 
 def board_json(board, hide=False):
-    """hide=True (Pause): keine Kacheln senden, nur die Anzahl."""
+    """hide=True (Pause): keine Kacheln senden, nur die Anzahl.
+    dims = Groesse des Levels, damit das Brett beim Abraeumen nicht springt."""
     present = set(board.faces)
     tiles = []
     if not hide:
         tiles = [{"x": x, "y": y, "z": z, "face": face, "free": is_free((x, y, z), present)}
                  for (x, y, z), face in board.faces.items()]
-    return {"tiles": tiles, "left": len(present), "won": board.is_won()}
+    return {"tiles": tiles, "left": len(present), "won": board.is_won(), "dims": board.dims}
 
 
 def make_code():
@@ -571,19 +580,20 @@ def after_change(room, token, board):
 def new_game(room):
     s = room["settings"]
     seed = random.randrange(2 ** 31)   # gleiche Kacheln für alle im VS-Modus
+    level = LEVELS.get(s.get("level")) or LEVELS["turtle"]
     if s["mode"] == "versus":
         room["board"] = None
         for p in room["players"].values():
-            p["board"] = Board(seed=seed)
+            p["board"] = Board(seed=seed, layout=level["tiles"])
     else:
-        room["board"] = Board(seed=seed)
+        room["board"] = Board(seed=seed, layout=level["tiles"])
         for p in room["players"].values():
             p["board"] = None
     jetzt = time.monotonic()
     for p in room["players"].values():
         p.update({"points": 0, "pairs": 0, "combo": 0, "last_remove": None, "hints": HINTS_PER_GAME,
                   "done": False, "stack": [], "leftover": 0, "timebonus": 0, "factor": point_factor(room),
-                  "next_at": jetzt + 2.0})
+                  "next_at": jetzt + 2.0, "bot_idle": 0, "bot_unload": False, "bot_last_back": None})
     room.update({"state": "playing", "paused": False, "reason": None, "result": None,
                  "time_left": float(s["limit"]), "clock_since": jetzt if s["limit"] else None})
 
@@ -711,6 +721,7 @@ def broadcast(code):
                       for t2, p2 in room["players"].items() if t2 != token and p2["board"] is not None]
         socketio.emit("room_state", {
             "version": VERSION, "code": code, "state": room["state"], "settings": room["settings"],
+            "levels": LEVEL_LIST if room["state"] == "lobby" else None,
             "isHost": token == room["host"], "hintsLeft": me["hints"], "paused": room["paused"],
             "timeLeft": rest, "players": [dict(info, you=(t == token)) for t, info in infos],
             "team": team, "result": room["result"],
@@ -833,21 +844,36 @@ def bot_move(room, code, token):
         return
     treffer = board_match_for_stack(board, me)
     if treffer is not None:                       # 1) Paar mit einem Speicherstein
+        me["bot_idle"] = 0
         do_pick(room, code, token, treffer[0])
         return
+    idle = me.get("bot_idle", 0)                  # Züge ohne Paar
+    if me.get("bot_unload"):                      # Speicher komplett zurücklegen
+        if me["stack"]:
+            me["bot_last_back"] = me["stack"][-1]["pos"]
+            do_put_back(room, code, token)
+            return
+        me["bot_unload"] = False
+        if idle > 3 * STACK_MAX:                  # lange nichts gegangen: neu mischen
+            me["bot_idle"] = 0
+            do_reshuffle(room, code, token)
+            return
     if len(me["stack"]) < STACK_MAX:
-        frei = board.free_tiles()
         zug = board.find_move()
         if zug and random.random() >= lvl["mistake"]:
             do_pick(room, code, token, zug[0])    # 2) ersten Stein eines freien Paares nehmen
-        elif frei:
-            do_pick(room, code, token, random.choice(frei))   # 3) (Fehler) irgendein Stein
+            return
+        frei = board.free_tiles()                 # 3) kein Paar frei (oder Fehler): irgendein Stein
+        andere = [q for q in frei if q != me.get("bot_last_back")]
+        if frei:
+            me["bot_idle"] = idle + 1
+            do_pick(room, code, token, random.choice(andere or frei))
         return
-    if player_stuck(room, token):                 # 4) festgefahren
-        if me["stack"]:
-            do_put_back(room, code, token)
-        else:
-            do_reshuffle(room, code, token)
+    if player_stuck(room, token):                 # 4) festgefahren: Speicher leeren
+        me["bot_idle"] = idle + 1
+        me["bot_unload"] = True
+        me["bot_last_back"] = me["stack"][-1]["pos"]
+        do_put_back(room, code, token)
 
 
 def bot_loop():
@@ -941,6 +967,19 @@ def manifest():
     resp = make_response(send_from_directory(STATIC_DIR, "manifest.webmanifest"))
     resp.headers["Content-Type"] = "application/manifest+json"
     return resp
+
+
+@app.route("/editor")
+def editor():
+    """Level-Editor: Levels bauen und als JSON-Datei speichern."""
+    return send_from_directory(STATIC_DIR, "editor.html")
+
+
+@app.route("/levels.json")
+def levels_json():
+    """Alle Levels (für den Editor als Vorlage)."""
+    return jsonify([{"id": lid, "name": lv["name"], "builtin": lv["builtin"],
+                     "tiles": [list(t) for t in lv["tiles"]]} for lid, lv in LEVELS.items()])
 
 
 @app.route("/impressum")
@@ -1090,6 +1129,8 @@ def on_set_settings(data):
         s["limit"] = limit
     if data.get("ranking") in RANKINGS:
         s["ranking"] = data["ranking"]
+    if data.get("level") in LEVELS:
+        s["level"] = data["level"]
     broadcast(code)
 
 
