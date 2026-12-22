@@ -18,7 +18,9 @@ function computeLayout(view, maxH) {
   const top = view.wrap.getBoundingClientRect().top + window.scrollY;
   const availH = maxH || Math.max(200, window.innerHeight - top - 10);
   let best = null;
-  for (const upright of [false, true]) {
+  // Immer quer anzeigen: Gedreht (hochkant) würden die Regeln "links/rechts frei"
+  // auf dem Bildschirm zu "oben/unten" - dann sähen freie Steine blockiert aus.
+  for (const upright of [false]) {
     const w = PAD * 2 + MAX_Z * OFF + (upright ? MAX_B * ua + TW : MAX_A * ua + TW) + 4;
     const h = PAD * 2 + MAX_Z * OFF + (upright ? MAX_A * ub + TH : MAX_B * ub + TH) + 4;
     const sc = Math.min(availW / w, availH / h, 1.5);

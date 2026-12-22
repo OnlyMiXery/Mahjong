@@ -333,3 +333,34 @@
     #partnerbox { flex-direction: row; margin: 0 0 0 8px; padding: 0 0 0 8px; border-top: 0; border-left: 1px dashed rgba(255, 255, 255, 0.3); }
     #partnertop { flex-direction: row; }
   }
+
+  /* Handy im Hochformat: Hinweis, dass quer größere Steine gibt */
+  @media (orientation: portrait) and (max-width: 700px) {
+    #game::before { content: "📱↻ Tipp: Handy quer halten – größere Steine";
+      display: block; text-align: center; font-size: 13px; padding: 5px 8px; border-radius: 6px;
+      background: var(--panel); border: 1px solid var(--panel-border); }
+    html:lang(en) #game::before { content: "📱↻ Tip: turn your phone sideways for bigger tiles"; }
+  }
+
+  /* Handy quer (wenig Höhe): Anzeige links als Spalte, Brett bekommt die ganze Höhe */
+  @media (orientation: landscape) and (max-height: 540px) {
+    #bar { padding: 3px 8px; gap: 6px; }
+    #bar button { padding: 4px 8px; font-size: 14px; }
+    #msg { font-size: 12px; }
+    #game { display: grid; grid-template-columns: minmax(120px, 160px) 1fr; column-gap: 6px; align-items: start; padding: 4px; }
+    #gamehead { grid-column: 1; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; gap: 5px; }
+    #result { grid-column: 2; padding: 6px; gap: 4px; }
+    #playarea { grid-column: 2; gap: 4px; }
+    #info { font-size: 14px; gap: 6px; }
+    #timer { font-size: 17px; }
+    #score { flex-direction: column; gap: 4px; font-size: 12px; }
+    .sc { padding: 3px 6px; }
+    #tools { flex-direction: column; gap: 4px; }
+    #gamehead button { padding: 5px 8px; font-size: 13px; }
+    #stackbox { margin: 2px 0; padding: 4px; gap: 4px; }
+    #stack { display: grid; grid-template-columns: repeat(2, 40px); gap: 4px; }  /* 2x2, damit alles in die Höhe passt */
+    #stacktitle { font-size: 11px; }
+    .slot, .slot.filled { width: 40px; height: 51px; }
+    #partnertop .slot, #partnertop .slot.filled { width: 32px; height: 41px; }
+    #wrap { margin: 2px; }
+  }
