@@ -1,6 +1,6 @@
 // Service Worker: macht das Spiel installierbar und lädt es schneller.
 // Bei jeder neuen Version die Zahl erhöhen, dann werden alte Dateien ersetzt.
-const CACHE = "mahjong-v11";
+const CACHE = "mahjong-v12";
 const CORE = [
   "/",
   "/static/css/style.css",
