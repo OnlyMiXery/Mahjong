@@ -31,7 +31,7 @@
   #edmsg { padding: 2px 12px; min-height: 18px; font-size: 13px; color: var(--accent, #ffd54f); }
   #edwrap { position: relative; margin: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.18);
             border: 1px solid rgba(255, 255, 255, 0.15); overflow: auto; touch-action: manipulation; }
-  #edboard { position: relative; isolation: isolate; }
+  #edboard { position: relative; isolation: isolate; touch-action: none; user-select: none; }  /* Ziehen statt Scrollen */
   #edgrid { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
   #edboard .tile { cursor: inherit; }
   #edboard .tile.below { filter: brightness(0.62) saturate(0.7); }
