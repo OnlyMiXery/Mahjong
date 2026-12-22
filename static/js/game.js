@@ -6,23 +6,26 @@ const TW = 56, TH = 72;        // Breite, Höhe einer Kachel
 const GAP = 3;                 // Luft zwischen zwei Kacheln
 const OFF = 9;                 // Versatz pro Ebene (nach links oben) - sorgt für Tiefe
 const PAD = 6;                 // Rand ums Brett
-const MAX_A = 28, MAX_B = 14, MAX_Z = 4;   // größte x-, y- und z-Werte im Layout
+const TURTLE_DIMS = { a: 28, b: 14, z: 4 };   // Größe der Schildkröte (größtes x, y, z)
 let L = { s: 1, upright: false, w: 0, h: 0 };   // Layout des eigenen Bretts
 
 // Berechnet Maßstab und Ausrichtung für eine Brett-Ansicht. Probiert quer und
 // hochkant (x und y getauscht) und nimmt die Variante mit den größeren Steinen.
 // Das Brett passt danach immer ganz auf den Bildschirm und wird zentriert.
-function computeLayout(view, maxH) {
+function computeLayout(view, maxH, dims) {
+  const D = dims || TURTLE_DIMS;
   const ua = (TW + GAP) / 2, ub = (TH + GAP) / 2;
   const availW = Math.max(160, view.wrap.clientWidth || (window.innerWidth - 32));
   const top = view.wrap.getBoundingClientRect().top + window.scrollY;
   const availH = maxH || Math.max(200, window.innerHeight - top - 10);
   let best = null;
-  for (const upright of [false, true]) {
-    const w = PAD * 2 + MAX_Z * OFF + (upright ? MAX_B * ua + TW : MAX_A * ua + TW) + 4;
-    const h = PAD * 2 + MAX_Z * OFF + (upright ? MAX_A * ub + TH : MAX_B * ub + TH) + 4;
+  // Immer quer anzeigen: Gedreht (hochkant) würden die Regeln "links/rechts frei"
+  // auf dem Bildschirm zu "oben/unten" - dann sähen freie Steine blockiert aus.
+  for (const upright of [false]) {
+    const w = PAD * 2 + D.z * OFF + D.a * ua + TW + 4;
+    const h = PAD * 2 + D.z * OFF + D.b * ub + TH + 4;
     const sc = Math.min(availW / w, availH / h, 1.5);
-    if (!best || sc > best.s * 1.05) best = { s: sc, upright: upright, w: w * sc, h: h * sc, availW: availW };
+    if (!best || sc > best.s * 1.05) best = { s: sc, upright: upright, w: w * sc, h: h * sc, availW: availW, dz: D.z };
   }
   view.L = best;
   view.el.style.width = best.w + "px";
@@ -34,7 +37,7 @@ function computeLayout(view, maxH) {
 
 const $ = id => document.getElementById(id);
 const el = $("board"), wrap = $("wrap");
-const CLIENT_VERSION = 10;  // muss zur VERSION in server.py passen
+const CLIENT_VERSION = 11;  // muss zur VERSION in server.py passen
 // Impressum/Datenschutz-Links auf der Startseite anzeigen? (erst einschalten,
 // wenn static/impressum.html und static/datenschutz.html ausgefüllt sind)
 const SHOW_LEGAL = false;
@@ -112,8 +115,9 @@ function tilePos(t, lay) {
   const sc = LL.s;
   const ua = (TW + GAP) / 2 * sc, ub = (TH + GAP) / 2 * sc, off = OFF * sc;
   const a = LL.upright ? t.y : t.x, b = LL.upright ? t.x : t.y;
-  const left = PAD * sc + MAX_Z * off + a * ua - t.z * off;
-  const top = PAD * sc + MAX_Z * off + b * ub - t.z * off;
+  const dz = LL.dz === undefined ? TURTLE_DIMS.z : LL.dz;
+  const left = PAD * sc + dz * off + a * ua - t.z * off;
+  const top = PAD * sc + dz * off + b * ub - t.z * off;
   const w = TW * sc, h = TH * sc;
   return { left: left, top: top, w: w, h: h, cx: left + w / 2, cy: top + h / 2 };
 }
@@ -139,7 +143,7 @@ function makeTileDiv(face, pos, z) {
 
 // Zeichnet ein Brett in eine Ansicht. Gibt die entfernten Kacheln zurück.
 function drawBoardView(view, b, interactive, maxH) {
-  const lay = computeLayout(view, maxH);
+  const lay = computeLayout(view, maxH, b && b.dims);
   view.el.innerHTML = "";
   const neu = new Map();
   const tiles = b ? b.tiles : [];
@@ -204,6 +208,8 @@ function drawBoards(s) {
 function drawBoard(b) {
   const removed = drawBoardView(views.me, b, true);
   L = views.me.L;
+  // Hinweis "Handy quer halten" nur, wenn die Steine im Hochformat wirklich klein sind
+  document.body.classList.toggle("smalltiles", !!b && L.s < 0.5 && window.innerHeight > window.innerWidth);
   return removed;
 }
 
@@ -282,7 +288,8 @@ function renderLobby(s) {
   $("modeSel").value = s.settings.mode;
   $("limitSel").value = String(s.settings.limit);
   $("rankSel").value = s.settings.ranking;
-  for (const id of ["modeSel", "limitSel", "rankSel"]) $(id).disabled = !s.isHost;
+  fillLevels(s.levels, s.settings.level);
+  for (const id of ["modeSel", "limitSel", "rankSel", "levelSel"]) $(id).disabled = !s.isHost;
   $("rankRow").hidden = s.settings.mode === "coop";
   $("modeHelp").textContent = t("help." + s.settings.mode);
   $("timeHelp").textContent = t("help.time", { bonus: s.timeBonus || 1 });
@@ -291,12 +298,37 @@ function renderLobby(s) {
   setMsg(t("lobby.msg"));
 }
 
+// Level-Auswahl füllen (eingebaute Levels übersetzt, eigene mit ihrem Namen)
+function levelName(l) {
+  const key = "level." + l.id;
+  const tr = t(key);
+  return (l.builtin || l.id === "turtle") && tr !== key ? tr : l.name;
+}
+function fillLevels(levels, selected) {
+  const sel = $("levelSel");
+  if (levels && levels.length) {
+    const sig = LANG + "|" + levels.map(l => l.id).join(",");
+    if (sel.dataset.sig !== sig) {
+      sel.innerHTML = "";
+      for (const l of levels) {
+        const o = document.createElement("option");
+        o.value = l.id;
+        o.textContent = levelName(l) + " (" + t("lobby.tiles", { n: l.n }) + ")";
+        sel.appendChild(o);
+      }
+      sel.dataset.sig = sig;
+    }
+  }
+  if (selected) sel.value = selected;
+}
+
 function sendSettings() {
   if (!current || !current.isHost) return;
   socket.emit("set_settings", {
     mode: $("modeSel").value,
     limit: Number($("limitSel").value),
-    ranking: $("rankSel").value
+    ranking: $("rankSel").value,
+    level: $("levelSel").value
   });
 }
 
@@ -518,6 +550,7 @@ $("pausebtn").onclick = () => socket.emit("toggle_pause");
 $("modeSel").onchange = () => { $("rankRow").hidden = $("modeSel").value === "coop"; sendSettings(); };
 $("limitSel").onchange = sendSettings;
 $("rankSel").onchange = sendSettings;
+$("levelSel").onchange = sendSettings;
 $("soundbtn").onclick = () => {
   muted = !muted;
   try { localStorage.setItem("mj_muted", muted ? "1" : "0"); } catch (e) {}
