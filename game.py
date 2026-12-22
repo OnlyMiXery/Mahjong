@@ -55,13 +55,14 @@ def face_pairs():
 
 
 def is_free(pos, present):
-    """Frei = nichts liegt darauf UND links oder rechts ist frei."""
+    """Frei = nichts liegt darauf (auch nicht teilweise, auch nicht weiter oben)
+    UND links oder rechts ist frei."""
     x, y, z = pos
     links = rechts = False
     for (ox, oy, oz) in present:
         if (ox, oy, oz) == pos or abs(oy - y) >= 2:
             continue
-        if oz == z + 1 and abs(ox - x) < 2:
+        if oz > z and abs(ox - x) < 2:
             return False  # liegt etwas darauf
         if oz == z:
             if ox == x - 2:
@@ -109,12 +110,13 @@ def check_layout(tiles):
                 if f in belegt:
                     return f"Steine ueberlappen: {belegt[f]} und {t}"
                 belegt[f] = t
+    # Halt: ein Stein muss mindestens zur Hälfte (2 von 4 Vierteln) auf der Ebene darunter liegen.
+    # So geht auch "zwischen zwei Steinen" oder halb über die Kante.
     for x, y, z in tiles:
         if z > 0:
-            for dx in (0, 1):
-                for dy in (0, 1):
-                    if (x + dx, y + dy, z - 1) not in belegt:
-                        return f"Stein schwebt in der Luft: {(x, y, z)}"
+            halt = sum((x + dx, y + dy, z - 1) in belegt for dx in (0, 1) for dy in (0, 1))
+            if halt < 2:
+                return f"Stein schwebt in der Luft: {(x, y, z)}"
     return None
 
 
