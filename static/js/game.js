@@ -27,6 +27,13 @@ function computeLayout(view, maxH, dims) {
     const sc = Math.min(availW / w, availH / h, 1.5);
     if (!best || sc > best.s * 1.05) best = { s: sc, upright: upright, w: w * sc, h: h * sc, availW: availW, dz: D.z };
   }
+  // Brett nicht wegen ein paar Pixeln neu skalieren (sonst ruckelt es bei jedem Zug)
+  const prev = view.L;
+  if (prev && prev.dkey === D.a + "," + D.b + "," + D.z && prev.availW === best.availW &&
+      best.s > prev.s && best.s < prev.s * 1.04) {
+    best = prev;
+  }
+  best.dkey = D.a + "," + D.b + "," + D.z;
   view.L = best;
   view.el.style.width = best.w + "px";
   view.el.style.height = best.h + "px";
@@ -37,7 +44,7 @@ function computeLayout(view, maxH, dims) {
 
 const $ = id => document.getElementById(id);
 const el = $("board"), wrap = $("wrap");
-const CLIENT_VERSION = 11;  // muss zur VERSION in server.py passen
+const CLIENT_VERSION = 12;  // muss zur VERSION in server.py passen
 // Impressum/Datenschutz-Links auf der Startseite anzeigen? (erst einschalten,
 // wenn static/impressum.html und static/datenschutz.html ausgefüllt sind)
 const SHOW_LEGAL = false;
@@ -48,7 +55,24 @@ const views = {
   me: { wrap: wrap, el: el, L: L, last: new Map() },
   opp: { wrap: $("wrap2"), el: $("board2"), L: L, last: new Map() }
 };
-function resetViews() { views.me.last = new Map(); views.opp.last = new Map(); }
+function resetViews() {
+  for (const v of [views.me, views.opp]) { v.last = new Map(); v.divs = null; v.layKey = null; }
+}
+
+// Frei = nichts liegt darauf (auch teilweise/weiter oben) UND links oder rechts frei (wie game.py)
+function isFreeXYZ(p, present) {
+  const x = p[0], y = p[1], z = p[2];
+  let links = false, rechts = false;
+  for (const q of present) {
+    if (q === p || Math.abs(q[1] - y) >= 2) continue;
+    if (q[2] > z && Math.abs(q[0] - x) < 2) return false;
+    if (q[2] === z) {
+      if (q[0] === x - 2) links = true;
+      else if (q[0] === x + 2) rechts = true;
+    }
+  }
+  return !(links && rechts);
+}
 
 
 // Geheime Kennung dieses Browser-Tabs (fuer das Wiederverbinden)
@@ -127,6 +151,61 @@ function klick(t) {
   if (!canAct()) return;
   if (!t.free) { setMsg(window.t("msg.blocked")); SFX.error(); return; }
   send("pick", { p: [t.x, t.y, t.z] });
+  predictPick(t);
+}
+
+// Sofort-Anzeige: Der Zug wird schon angezeigt, bevor der Server antwortet
+// (der Server entscheidet trotzdem - seine Antwort überschreibt diese Vorhersage).
+let predicted = null;   // { type: "pair"|"store", at: Zeit, pos: Position fürs Plus-Popup }
+function predictPick(t) {
+  const s = current;
+  if (!s || !s.board || s.paused || s.state !== "playing" || !s.stack) return;
+  const me = s.players.find(p => p.you);
+  if (!me) return;
+  const tiles = s.board.tiles;
+  const idx = tiles.findIndex(q => q.x === t.x && q.y === t.y && q.z === t.z);
+  if (idx < 0) return;
+  const stack = s.stack.slice();
+  const k = matchKey(t.face);
+  let si = -1;
+  for (let i = stack.length - 1; i >= 0; i--) if (matchKey(stack[i]) === k) { si = i; break; }
+  let pair = false;
+  if (si >= 0) {                              // passt zu einem Speicherstein
+    stack.splice(si, 1);
+    pair = true;
+  } else if (stack.length < s.stackMax) {     // wandert in den Speicher
+    stack.push(t.face);
+    outer: for (let i = 0; i < stack.length; i++) {
+      for (let j = i + 1; j < stack.length; j++) {
+        if (matchKey(stack[i]) === matchKey(stack[j])) { stack.splice(j, 1); stack.splice(i, 1); pair = true; break outer; }
+      }
+    }
+  } else {
+    return;                                   // Speicher voll: der Server meldet sich
+  }
+  const pos = tilePos(t);
+  tiles.splice(idx, 1);
+  const present = tiles.map(q => [q.x, q.y, q.z]);
+  tiles.forEach((q, i) => { q.free = isFreeXYZ(present[i], present); });
+  s.board.left = tiles.length;
+  s.stack = stack;
+  me.stored = stack.length;
+  hintKeys.clear();
+  hintStack = -1;
+  predicted = { type: pair ? "pair" : "store", at: Date.now(), pos: pos };
+  drawBoards(s);
+  drawStack(s);
+  $("putbackbtn").classList.toggle("invisible", stack.length === 0);
+  if (pair) {
+    const comboLaeuft = me.combo >= 1 && me.comboSecs * 1000 - (Date.now() - s.recv) > 0;
+    SFX.match(comboLaeuft ? me.combo + 1 : 1);
+    pairEffect(pos, el);
+  } else {
+    SFX.store();
+  }
+}
+function predictedRecently(type) {
+  return predicted && (!type || predicted.type === type) && Date.now() - predicted.at < 2500;
 }
 
 function makeTileDiv(face, pos, z) {
@@ -142,45 +221,82 @@ function makeTileDiv(face, pos, z) {
 }
 
 // Zeichnet ein Brett in eine Ansicht. Gibt die entfernten Kacheln zurück.
+// Schnell: vorhandene Steine werden wiederverwendet, nur Änderungen werden angefasst
+// (früher wurde bei jedem Zug das ganze Brett neu gebaut - das hat geruckelt).
+function restartAnim(d, cls) {
+  d.classList.remove(cls);
+  void d.offsetWidth;
+  d.classList.add(cls);
+}
 function drawBoardView(view, b, interactive, maxH) {
   const lay = computeLayout(view, maxH, b && b.dims);
-  view.el.innerHTML = "";
+  const styleKey = themeId + "|" + LANG;
+  const geoKey = lay.s.toFixed(4) + "|" + lay.dz;
+  if (!view.divs || view.layKey !== styleKey) {        // Theme/Sprache neu: alles neu bauen
+    view.el.innerHTML = "";
+    view.divs = new Map();
+    view.layKey = styleKey;
+    view.geoKey = geoKey;
+  } else if (view.geoKey !== geoKey) {                 // nur die Größe hat sich geändert: Steine verschieben
+    view.geoKey = geoKey;
+    for (const [key, d] of view.divs) {
+      const [x, y, z] = key.split(",").map(Number);
+      const pos = tilePos({ x: x, y: y, z: z }, lay);
+      d.style.left = pos.left.toFixed(1) + "px";
+      d.style.top = pos.top.toFixed(1) + "px";
+      d.style.width = pos.w.toFixed(1) + "px";
+      d.style.height = pos.h.toFixed(1) + "px";
+      d.style.setProperty("--lift", (z * lay.s).toFixed(2));
+    }
+  }
   const neu = new Map();
   const tiles = b ? b.tiles : [];
   const deal = view.last.size === 0 && tiles.length > 0;   // Brett erscheint neu
   tiles.forEach((t, i) => {
     const key = t.x + "," + t.y + "," + t.z;
     neu.set(key, t);
-    const d = makeTileDiv(t.face, tilePos(t, lay), t.z * 1000 + (lay.upright ? t.x * 30 + t.y : t.y * 30 + t.x));
-    d.style.setProperty("--lift", (t.z * lay.s).toFixed(2));
-    d.style.setProperty("--lb", (1 + t.z * 0.015).toFixed(3));
-    if (!t.free) d.classList.add("blocked");
-    if (interactive && hintKeys.has(key)) d.classList.add("hint");
-    if (deal) {
-      d.classList.add("deal");
-      d.style.animationDelay = (t.z * 60 + (i % 36) * 6) + "ms";
-    } else {
-      const alt = view.last.get(key);
-      if (!alt) d.classList.add("deal");                         // zurückgelegt
-      else if (alt.face !== t.face) d.classList.add("flip");     // neu gemischt
+    let d = view.divs.get(key);
+    if (d && d.dataset.face !== t.face) {                   // neu gemischt
+      d.innerHTML = tileSVG(t.face);
+      d.className = "tile k-" + t.face[0];
+      d.dataset.face = t.face;
+      restartAnim(d, "flip");
     }
-    if (interactive) d.onclick = () => klick(t);
-    view.el.appendChild(d);
+    if (!d) {
+      d = makeTileDiv(t.face, tilePos(t, lay), t.z * 1000 + (lay.upright ? t.x * 30 + t.y : t.y * 30 + t.x));
+      d.dataset.face = t.face;
+      d.style.setProperty("--lift", (t.z * lay.s).toFixed(2));
+      d.style.setProperty("--lb", (1 + t.z * 0.015).toFixed(3));
+      if (deal) {
+        d.classList.add("deal");
+        d.style.animationDelay = (t.z * 60 + (i % 36) * 6) + "ms";
+      } else if (!view.last.has(key)) {
+        d.classList.add("deal");                              // zurückgelegt
+      }
+      if (interactive) d.onclick = () => { const tt = view.last.get(key); if (tt) klick(tt); };
+      view.el.appendChild(d);
+      view.divs.set(key, d);
+    }
+    d.classList.toggle("blocked", !t.free);
+    if (interactive) d.classList.toggle("hint", hintKeys.has(key));
   });
 
   // Entfernte Kacheln kurz ausblenden lassen (nicht bei Pause)
   const removed = [];
   if (tiles.length > 0) {
-    for (const [key, t] of view.last) {
-      if (!neu.has(key)) removed.push(t);
-    }
+    for (const [key, t] of view.last) if (!neu.has(key)) removed.push(t);
   }
-  if (removed.length > 0 && removed.length <= 4) {
-    for (const t of removed) {
-      const g = makeTileDiv(t.face, tilePos(t, lay), 9000);
-      g.classList.add("ghost");
-      view.el.appendChild(g);
-      setTimeout(() => g.remove(), 400);
+  const ausblenden = tiles.length > 0 && removed.length <= 4;
+  for (const [key, d] of view.divs) {
+    if (neu.has(key)) continue;
+    view.divs.delete(key);
+    if (ausblenden) {
+      d.onclick = null;
+      d.classList.remove("deal", "flip", "hint");
+      d.classList.add("ghost");
+      setTimeout(() => d.remove(), 400);
+    } else {
+      d.remove();
     }
   }
   view.last = neu;
@@ -282,7 +398,12 @@ function renderLobby(s) {
     box.appendChild(d);
   }
   const bots = s.players.filter(p => p.bot).length;
-  $("botRow").hidden = !s.isHost;
+  const solo = s.settings.mode === "solo";
+  $("sharebox").hidden = solo;
+  $("solohead").hidden = !solo;
+  $("botRow").hidden = !s.isHost || solo;
+  const soloOpt = document.querySelector('#modeSel option[value="solo"]');
+  if (soloOpt) soloOpt.disabled = s.players.length > 1;
   $("addbotbtn").disabled = s.players.length >= (s.maxPlayers || 2);
   $("removebotsbtn").hidden = bots === 0;
   $("modeSel").value = s.settings.mode;
@@ -295,7 +416,7 @@ function renderLobby(s) {
   $("timeHelp").textContent = t("help.time", { bonus: s.timeBonus || 1 });
   $("startbtn").hidden = !s.isHost;
   $("waittext").hidden = s.isHost;
-  setMsg(t("lobby.msg"));
+  setMsg(t(solo ? "lobby.solo" : "lobby.msg"));
 }
 
 // Level-Auswahl füllen (eingebaute Levels übersetzt, eigene mit ihrem Namen)
@@ -425,17 +546,22 @@ function feedback(prev, s, removed) {
   if (plus > 0) {                                   // eigenes Paar
     pendingAt = 0;
     const combo = meJetzt.combo || 1;
-    SFX.match(combo);
-    const pos = removed.length ? tilePos(removed[0]) : null;
-    if (pos) pairEffect(pos, el);
+    let pos = removed.length ? tilePos(removed[0]) : null;
+    if (predictedRecently("pair")) {                // schon sofort angezeigt und vertont
+      pos = predicted.pos;
+      predicted = null;
+    } else {
+      SFX.match(combo);
+      if (pos) pairEffect(pos, el);
+    }
     popup("+" + plus + (combo >= 2 ? "  " + t("game.combo", { n: Math.min(combo, 5) }) : ""), pos, combo >= 2);
   } else if (meJetzt.stored > meVorher.stored) {    // Stein in den Speicher
     pendingAt = 0;
     SFX.store();
-  } else if (meJetzt.stored < meVorher.stored) {    // zurückgelegt oder Speicher-Paar
+  } else if (meJetzt.stored < meVorher.stored) {    // zurückgelegt, Speicher-Paar oder Vorhersage korrigiert
     pendingAt = 0;
-    if (Date.now() - crossAt > 1500) SFX.back();
-  } else if (removed.length > 0) {                  // Mitspieler hat etwas genommen
+    if (Date.now() - crossAt > 1500 && !predictedRecently()) SFX.back();
+  } else if (removed.length > 0 && !predictedRecently()) {   // Mitspieler hat etwas genommen
     SFX.other();
   }
 }
@@ -449,7 +575,8 @@ function renderGame(s, prev) {
   updateTimer();
   setHintButton(s.hintsLeft, playing && !s.paused);
   $("shufflebtn").hidden = !(playing && !s.paused && stuckForMe);
-  $("putbackbtn").hidden = !(playing && !s.paused && s.stack && s.stack.length > 0);
+  $("putbackbtn").hidden = !playing;
+  $("putbackbtn").classList.toggle("invisible", !(playing && !s.paused && s.stack && s.stack.length > 0));
   $("putbackbtn").textContent = t("game.putback", { n: s.penalty || 5 });
   $("pausebtn").hidden = !playing;
   $("pausebtn").textContent = s.paused ? t("game.resume") : t("game.pause");
@@ -537,6 +664,7 @@ socket.on("error_msg", d => { setMsg(msgText(d)); SFX.error(); });
 // ---- Buttons
 
 $("createbtn").onclick = () => socket.emit("create_room", { name: myName(), pid: pid, pin: myPin() });
+$("solobtn").onclick = () => socket.emit("create_room", { name: myName(), pid: pid, pin: myPin(), solo: true });
 $("joinbtn").onclick = () => socket.emit("join_game", { code: $("code").value, name: myName(), pid: pid, pin: myPin() });
 $("addbotbtn").onclick = () => socket.emit("add_bot", { level: $("botSel").value });
 $("removebotsbtn").onclick = () => socket.emit("remove_bots");
