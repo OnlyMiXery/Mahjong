@@ -41,6 +41,7 @@
   <input id="name" data-i18n-ph="home.name" maxlength="16" autocomplete="nickname">
   <input id="pin" data-i18n-ph="home.pin" maxlength="8" inputmode="numeric" autocomplete="off">
   <div class="small" data-i18n="home.pinhelp"></div>
+  <button id="solobtn" class="primary" data-i18n="home.solo"></button>
   <button id="createbtn" data-i18n="home.create"></button>
   <hr style="width:100%">
   <input id="code" data-i18n-ph="home.code" maxlength="4" autocomplete="off">
@@ -114,12 +115,15 @@
 
 <!-- Lobby -->
 <div id="lobby" class="screen" hidden>
-  <div data-i18n="lobby.code"></div>
-  <div id="lobbycode"></div>
-  <div data-i18n="lobby.link"></div>
-  <div id="lobbylink"></div>
-  <div data-i18n="lobby.players"></div>
-  <div id="lobbyplayers"></div>
+  <div id="sharebox">
+    <div data-i18n="lobby.code"></div>
+    <div id="lobbycode"></div>
+    <div data-i18n="lobby.link"></div>
+    <div id="lobbylink"></div>
+    <div data-i18n="lobby.players"></div>
+    <div id="lobbyplayers"></div>
+  </div>
+  <div id="solohead" class="helpbox" hidden data-i18n="lobby.solo"></div>
 
   <div class="setrow">
     <label for="levelSel" data-i18n="lobby.level"></label>
@@ -128,6 +132,7 @@
   <div class="setrow">
     <label for="modeSel" data-i18n="lobby.mode"></label>
     <select id="modeSel">
+      <option value="solo" data-i18n="mode.solo"></option>
       <option value="shared" data-i18n="mode.shared"></option>
       <option value="coop" data-i18n="mode.coop"></option>
       <option value="versus" data-i18n="mode.versus"></option>
