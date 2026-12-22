@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mahjong – Level-Editor</title>
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+  body { margin: 0; min-height: 100vh; }
+  #edbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; background: var(--panel);
+           border-bottom: 1px solid var(--panel-border); }
+  #edbar h1 { font-family: var(--title-font); font-size: 20px; margin: 0 8px 0 0; }
+  #edbar .grow { flex: 1; }
+  #edbar a { color: inherit; }
+  .edrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 12px; }
+  .edrow button, .edrow select, .edrow input, .edrow label.filebtn { padding: 7px 11px; font-size: 14px; }
+  .edrow label.filebtn { background: #efefef; color: #111; border-radius: 6px; cursor: pointer; }
+  .edrow .sep { width: 1px; align-self: stretch; background: rgba(255, 255, 255, 0.25); margin: 0 4px; }
+  .edrow .lbl { font-size: 13px; opacity: 0.9; }
+  .seg { display: inline-flex; border-radius: 6px; overflow: hidden; }
+  .seg button { border-radius: 0; background: #d9d9d9; color: #111; }
+  .seg button.on { background: var(--accent, #ffd54f); font-weight: 700; }
+  .chk { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; cursor: pointer; }
+  #edname { width: 180px; }
+  #edstatus { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 12px; font-size: 13px; }
+  .pill { padding: 4px 9px; border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-border); }
+  .pill.ok { border-color: #66d17a; }
+  .pill.bad { border-color: #ff7a6e; }
+  .pill.wait { opacity: 0.7; }
+  #edmsg { padding: 2px 12px; min-height: 18px; font-size: 13px; color: var(--accent, #ffd54f); }
+  #edwrap { position: relative; margin: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.15); overflow: auto; touch-action: manipulation; }
+  #edboard { position: relative; isolation: isolate; }
+  #edgrid { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+  #edboard .tile { cursor: inherit; }
+  #edboard .tile.below { filter: brightness(0.62) saturate(0.7); }
+  #edboard .tile.above { opacity: 0.18; pointer-events: none; }
+  #edboard .tile.sel { outline: 3px solid var(--accent, #ffd54f); outline-offset: 1px; }
+  #edboard .tile.free:hover { transform: translateY(-2px); }
+  #ghost { position: absolute; pointer-events: none; z-index: 99999; border-radius: 6px; box-sizing: border-box;
+           border: 3px dashed #7dff9c; background: rgba(125, 255, 156, 0.18); }
+  #ghost.bad { border-color: #ff6e6e; background: rgba(255, 110, 110, 0.2); }
+  #ghost.del { border-color: #ffb347; background: rgba(255, 179, 71, 0.25); }
+  #edhelp { margin: 8px 12px 24px; padding: 10px 14px; font-size: 13px; line-height: 1.5; background: var(--panel);
+            border: 1px solid var(--panel-border); border-radius: 8px; }
+  #edhelp h3 { margin: 4px 0 6px; font-size: 15px; }
+  #edhelp code { background: rgba(0, 0, 0, 0.3); padding: 1px 5px; border-radius: 4px; }
+  #edhelp ol { margin: 4px 0; padding-left: 20px; }
+  #testbar { display: none; }
+  body.testing #testbar { display: flex; }
+  body.testing .editonly { display: none !important; }
+</style>
+</head>
+<body class="theme-classic">
+<div id="bg"></div>
+
+<div id="edbar">
+  <h1 data-e="title"></h1>
+  <input id="edname" maxlength="40">
+  <span class="grow"></span>
+  <select id="edtheme" title="Theme"></select>
+  <button id="edlang">EN</button>
+  <a href="/" data-e="back"></a>
+</div>
+
+<div class="edrow editonly">
+  <span class="lbl" data-e="layer"></span>
+  <span class="seg" id="edlayers"></span>
+  <label class="chk"><input type="checkbox" id="edhide" checked> <span data-e="hideabove"></span></label>
+  <span class="sep"></span>
+  <span class="seg" id="edtools">
+    <button data-tool="add" class="on" data-e="tooladd"></button>
+    <button data-tool="del" data-e="tooldel"></button>
+  </span>
+  <label class="chk"><input type="checkbox" id="edhalf"> <span data-e="half"></span></label>
+  <label class="chk"><input type="checkbox" id="edmirx"> <span data-e="mirx"></span></label>
+  <label class="chk"><input type="checkbox" id="edmiry"> <span data-e="miry"></span></label>
+</div>
+
+<div class="edrow editonly">
+  <button id="edundo" data-e="undo"></button>
+  <button id="ednew" data-e="new"></button>
+  <select id="edtemplate"><option value="" data-e="template"></option></select>
+  <label class="filebtn"><span data-e="open"></span><input type="file" id="edfile" accept=".json,application/json" hidden></label>
+  <button id="edsave" data-e="save"></button>
+  <span class="sep"></span>
+  <button id="edtest" data-e="test"></button>
+</div>
+
+<div class="edrow" id="testbar">
+  <b data-e="testmode"></b>
+  <span id="testinfo" class="lbl"></span>
+  <button id="testdeal" data-e="redeal"></button>
+  <button id="testhint" data-e="hint"></button>
+  <button id="testback" data-e="backedit"></button>
+</div>
+
+<div id="edstatus" class="editonly"></div>
+<div id="edmsg"></div>
+
+<div id="edwrap">
+  <div id="edboard">
+    <svg id="edgrid"></svg>
+    <div id="ghost" hidden></div>
+  </div>
+</div>
+
+<div id="edhelp"></div>
+
+<script src="/static/js/i18n.js"></script>
+<script src="/static/js/themes.js"></script>
+<script src="/static/js/editor.js"></script>
+</body>
+</html>
