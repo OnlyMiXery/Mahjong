@@ -53,7 +53,8 @@ Object.assign(I18N.de, {
   "ed.test.left": "noch {n} Steine",
   "ed.help": `<h3>So baust du ein Level</h3>
 <ol>
-<li><b>Ebene 0</b> wählen und Steine auf das Raster klicken. Rechtsklick (oder „Entfernen“) nimmt einen Stein weg.</li>
+<li><b>Ebene 0</b> wählen und Steine auf das Raster klicken. Rechtsklick (oder „Entfernen“) nimmt einen Stein weg.
+<b>Gedrückt halten und ziehen</b> setzt bzw. entfernt viele Steine auf einmal.</li>
 <li>Dann <b>Ebene 1, 2 …</b> wählen und darauf weiterbauen. Ein Stein braucht darunter vollen Halt.
 Mit <b>halbe Schritte</b> kannst du Steine um einen halben Stein versetzen (wie die Spitze der Schildkröte).</li>
 <li><b>spiegeln</b> setzt automatisch den Gegenstein auf der anderen Seite – perfekt für symmetrische Formen.</li>
@@ -114,7 +115,8 @@ Object.assign(I18N.en, {
   "ed.test.left": "{n} tiles left",
   "ed.help": `<h3>How to build a level</h3>
 <ol>
-<li>Pick <b>layer 0</b> and click tiles onto the grid. Right-click (or “Remove”) takes a tile away.</li>
+<li>Pick <b>layer 0</b> and click tiles onto the grid. Right-click (or “Remove”) takes a tile away.
+<b>Press and drag</b> to place or remove many tiles at once.</li>
 <li>Then pick <b>layer 1, 2 …</b> and build on top. A tile needs full support below.
 With <b>half steps</b> you can offset tiles by half a tile (like the top of the turtle).</li>
 <li><b>mirror</b> places the matching tile on the other side automatically – great for symmetric shapes.</li>
@@ -236,16 +238,21 @@ function mirrored(x, y) {
   return out.filter(([a, b]) => { const k = a + "," + b; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-function addAt(x, y) {
+// quiet = beim Ziehen: keine Fehlermeldung und kein eigener Rückgängig-Schritt
+function addAt(x, y, quiet) {
   const cells = cellMap(tiles.values());
   const first = placeProblem(x, y, layer, cells);
-  if (first) { showMsg(t("ed.m." + (first === "range" ? "overlap" : first))); return; }
-  snapshot();
+  if (first) {
+    if (!quiet || first === "float" || first === "full") showMsg(t("ed.m." + (first === "range" ? "overlap" : first)));
+    return false;
+  }
+  if (!quiet) snapshot();
   for (const [a, b] of mirrored(x, y)) {
     const c = cellMap(tiles.values());
     if (!placeProblem(a, b, layer, c)) tiles.set(key(a, b, layer), [a, b, layer]);
   }
   changed();
+  return true;
 }
 
 function tileAtPointer(px, py) {
@@ -258,17 +265,18 @@ function tileAtPointer(px, py) {
   return null;
 }
 
-function removeTile(p) {
+function removeTile(p, quiet) {
   const cells = cellMap(tiles.values());
   const prob = removeProblem(p[0], p[1], p[2], cells);
-  if (prob) { showMsg(t("ed.m." + prob)); return; }
-  snapshot();
+  if (prob) { showMsg(t("ed.m." + prob)); return false; }
+  if (!quiet) snapshot();
   for (const [a, b] of mirrored(p[0], p[1])) {
     const k = key(a, b, p[2]);
     if (!tiles.has(k)) continue;
     if (!removeProblem(a, b, p[2], cellMap(tiles.values()))) tiles.delete(k);
   }
   changed();
+  return true;
 }
 
 let solvTimer = null;
@@ -415,20 +423,50 @@ function updateGhost(e) {
   g.hidden = false;
 }
 
+// Gedrückt halten und ziehen = viele Steine auf einmal setzen bzw. entfernen.
+// Ein ganzer Zug ist EIN Rückgängig-Schritt.
+let paint = null;   // { mode: "add"|"del", last: "x,y", changed: bool }
+
+function paintAt(e) {
+  const c = pointerCell(e);
+  if (paint.mode === "del") {
+    const p = tileAtPointer(c.px, c.py);
+    if (!p) return;
+    const k = key(p[0], p[1], p[2]);
+    if (k === paint.last) return;
+    paint.last = k;
+    if (removeTile(p, true)) paint.changed = true;
+  } else {
+    const k = c.x + "," + c.y;
+    if (k === paint.last) return;
+    paint.last = k;
+    // auf einem vorhandenen Stein der Ebene: still überspringen
+    const vorhanden = tileAtPointer(c.px, c.py);
+    if (vorhanden && vorhanden[0] === c.x && vorhanden[1] === c.y) return;
+    if (addAt(c.x, c.y, true)) paint.changed = true;
+  }
+}
+
 function onPointerDown(e) {
   if (testing) return;
   if (e.button !== 0 && e.button !== 2) return;
-  const c = pointerCell(e);
-  if (tool === "del" || e.button === 2) {
-    const p = tileAtPointer(c.px, c.py);
-    if (p) removeTile(p);
-  } else {
-    // Klick auf einen vorhandenen Stein der Ebene = nichts tun (kein Fehlton)
-    const vorhanden = tileAtPointer(c.px, c.py);
-    if (vorhanden && vorhanden[0] === c.x && vorhanden[1] === c.y) return;
-    addAt(c.x, c.y);
-  }
+  e.preventDefault();
+  snapshot();
+  paint = { mode: (tool === "del" || e.button === 2) ? "del" : "add", last: null, changed: false };
+  try { $("edboard").setPointerCapture(e.pointerId); } catch (err) {}
+  paintAt(e);
   updateGhost(e);
+}
+
+function onPointerMove(e) {
+  if (paint && !testing) paintAt(e);
+  updateGhost(e);
+}
+
+function onPointerUp() {
+  if (!paint) return;
+  if (!paint.changed) undoStack.pop();   // nichts verändert: keinen leeren Rückgängig-Schritt behalten
+  paint = null;
 }
 
 // =====================================================================
@@ -703,9 +741,11 @@ function init() {
   };
 
   const board = $("edboard");
-  board.addEventListener("pointermove", updateGhost);
-  board.addEventListener("pointerleave", () => { $("ghost").hidden = true; });
+  board.addEventListener("pointermove", onPointerMove);
+  board.addEventListener("pointerleave", () => { if (!paint) $("ghost").hidden = true; });
   board.addEventListener("pointerdown", onPointerDown);
+  board.addEventListener("pointerup", onPointerUp);
+  board.addEventListener("pointercancel", onPointerUp);
   board.addEventListener("contextmenu", e => e.preventDefault());
   document.addEventListener("keydown", e => {
     if (e.target.tagName === "INPUT") return;
