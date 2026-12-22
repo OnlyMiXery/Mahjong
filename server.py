@@ -45,7 +45,7 @@ socketio = SocketIO(app, async_mode="threading", ping_interval=10, ping_timeout=
 # =====================================================================
 # EINSTELLUNGEN (hier kannst du Werte anpassen)
 # =====================================================================
-VERSION = 11            # muss zu CLIENT_VERSION in static/js/game.js passen
+VERSION = 12            # muss zu CLIENT_VERSION in static/js/game.js passen
 MAX_PLAYERS = 2         # Spieler pro Raum (Bots zählen mit)
 HINTS_PER_GAME = 3      # Hinweise pro Spieler und Spiel
 STACK_MAX = 4           # so viele Steine passen in den Speicher
@@ -61,7 +61,7 @@ COMBO_BONUS = 5         # + pro Combo-Stufe
 MAX_COMBO = 5
 COMBO_SECONDS = 5       # nächstes Paar innerhalb dieser Zeit = Combo
 
-MODES = ("shared", "coop", "versus")
+MODES = ("solo", "shared", "coop", "versus")   # solo = allein, ohne Bot
 LIMITS = (0, 60, 180, 300, 600)   # Sekunden, 0 = kein Limit
 SPEED_LIMIT = 60        # Speed-Modus: 60 Sekunden ...
 SPEED_FACTOR = 2        # ... und doppelte Punkte für jedes Paar
@@ -934,13 +934,17 @@ def housekeeping_loop():
             traceback.print_exc()
 
 
-_started = False
+_started_pid = None
 
 
 def start_background():
-    global _started
-    if not _started:
-        _started = True
+    """Startet Timer und Bots - einmal pro Prozess.
+    Wichtig für Render: gunicorn kann die App im Hauptprozess laden und dann einen
+    Arbeitsprozess abspalten ("fork"). Threads überleben das nicht - deshalb wird hier
+    die Prozess-Nummer geprüft und im Arbeitsprozess beim ersten Aufruf neu gestartet."""
+    global _started_pid
+    if _started_pid != os.getpid():
+        _started_pid = os.getpid()
         socketio.start_background_task(housekeeping_loop)
         socketio.start_background_task(bot_loop)
 
@@ -948,6 +952,11 @@ def start_background():
 # =====================================================================
 # SEITEN (HTTP)
 # =====================================================================
+@app.before_request
+def ensure_background():
+    start_background()
+
+
 @app.route("/")
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
@@ -998,6 +1007,7 @@ def datenschutz():
 @socketio.on("hello")
 @guarded
 def on_hello(data):
+    start_background()
     sid = request.sid
     token = str(as_dict(data).get("token", ""))
     if not TOKEN_RE.match(token):
@@ -1047,8 +1057,11 @@ def on_create(data):
     last_create[sid] = jetzt
     remove_player(token)
     code = make_code()
+    einstellungen = dict(DEFAULT_SETTINGS)
+    if data.get("solo"):
+        einstellungen["mode"] = "solo"     # "Allein spielen" auf der Startseite
     rooms[code] = {
-        "state": "lobby", "host": token, "settings": dict(DEFAULT_SETTINGS), "board": None,
+        "state": "lobby", "host": token, "settings": einstellungen, "board": None,
         "paused": False, "time_left": 0.0, "clock_since": None, "reason": None, "result": None,
         "chat": [],
         "players": {token: new_player(name, sid, clean_pid(data.get("pid")), base, claimed)},
@@ -1091,6 +1104,9 @@ def on_join(data):
     if room["state"] != "lobby":
         error(sid, "game_running")
         return
+    if room["settings"]["mode"] == "solo":
+        error(sid, "room_solo")
+        return
     if len(room["players"]) >= MAX_PLAYERS:
         error(sid, "room_full")
         return
@@ -1119,7 +1135,7 @@ def on_set_settings(data):
         return
     data = as_dict(data)
     s = room["settings"]
-    if data.get("mode") in MODES:
+    if data.get("mode") in MODES and (data["mode"] != "solo" or len(room["players"]) == 1):
         s["mode"] = data["mode"]
     try:
         limit = int(data.get("limit", s["limit"]))
@@ -1140,7 +1156,7 @@ def on_add_bot(data):
     token, code, room = ctx()
     if not room or room["host"] != token or room["state"] != "lobby":
         return
-    if len(room["players"]) >= MAX_PLAYERS:
+    if len(room["players"]) >= MAX_PLAYERS or room["settings"]["mode"] == "solo":
         return
     level = as_dict(data).get("level")
     if level not in BOT_LEVELS:
