@@ -14,7 +14,7 @@ Object.assign(I18N.de, {
   "ed.hideabove": "obere Ebenen ausblenden",
   "ed.tooladd": "➕ Setzen",
   "ed.tooldel": "➖ Entfernen",
-  "ed.half": "halbe Schritte",
+  "ed.half": "fein (immer halbe Schritte)",
   "ed.mirx": "spiegeln ↔",
   "ed.miry": "spiegeln ↕",
   "ed.undo": "↶ Rückgängig",
@@ -37,7 +37,7 @@ Object.assign(I18N.de, {
   "ed.solv.bad": "nicht lösbar – zu viele Steine liegen übereinander/eingeklemmt",
   "ed.size": "Größe: {a} × {b} Steine, {z} Ebenen",
   "ed.m.overlap": "Dort liegt schon ein Stein.",
-  "ed.m.float": "Ein Stein braucht darunter vollen Halt (4 Viertel belegt).",
+  "ed.m.float": "Ein Stein muss mindestens zur Hälfte auf Steinen darunter liegen.",
   "ed.m.full": "Maximal 144 Steine.",
   "ed.m.carry": "Auf diesem Stein liegt noch etwas – erst das obere entfernen.",
   "ed.m.saved": "Gespeichert als {file}. Lege die Datei in den Ordner „levels“ des Spiels.",
@@ -55,8 +55,10 @@ Object.assign(I18N.de, {
 <ol>
 <li><b>Ebene 0</b> wählen und Steine auf das Raster klicken. Rechtsklick (oder „Entfernen“) nimmt einen Stein weg.
 <b>Gedrückt halten und ziehen</b> setzt bzw. entfernt viele Steine auf einmal.</li>
-<li>Dann <b>Ebene 1, 2 …</b> wählen und darauf weiterbauen. Ein Stein braucht darunter vollen Halt.
-Mit <b>halbe Schritte</b> kannst du Steine um einen halben Stein versetzen (wie die Spitze der Schildkröte).</li>
+<li>Dann <b>Ebene 1, 2 …</b> wählen und darauf weiterbauen. Ein Stein muss mindestens zur Hälfte auf Steinen darunter liegen –
+er darf also auch <b>zwischen zwei Steinen</b> oder halb über die Kante liegen.</li>
+<li><b>Zwischen zwei Plätze legen:</b> genau auf die Mitte zwischen zwei Plätzen zeigen – der Rahmen springt dorthin (halber Versatz).
+Mit <b>fein</b> rastet der Stein immer in halben Schritten ein.</li>
 <li><b>spiegeln</b> setzt automatisch den Gegenstein auf der anderen Seite – perfekt für symmetrische Formen.</li>
 <li>Oben siehst du, ob die Anzahl <b>gerade</b> ist und das Level <b>lösbar</b> ist. Mit <b>▶ Probespielen</b> kannst du es sofort ausprobieren.</li>
 <li><b>💾 Speichern</b> lädt eine Datei wie <code>mein-level.json</code> herunter.</li>
@@ -76,7 +78,7 @@ Object.assign(I18N.en, {
   "ed.hideabove": "hide upper layers",
   "ed.tooladd": "➕ Place",
   "ed.tooldel": "➖ Remove",
-  "ed.half": "half steps",
+  "ed.half": "fine (always half steps)",
   "ed.mirx": "mirror ↔",
   "ed.miry": "mirror ↕",
   "ed.undo": "↶ Undo",
@@ -99,7 +101,7 @@ Object.assign(I18N.en, {
   "ed.solv.bad": "not solvable – too many tiles stacked/trapped",
   "ed.size": "Size: {a} × {b} tiles, {z} layers",
   "ed.m.overlap": "There is already a tile there.",
-  "ed.m.float": "A tile needs full support below (all 4 quarters covered).",
+  "ed.m.float": "A tile must rest at least half on tiles below.",
   "ed.m.full": "144 tiles at most.",
   "ed.m.carry": "Something is lying on this tile – remove the upper one first.",
   "ed.m.saved": "Saved as {file}. Put the file into the game's “levels” folder.",
@@ -117,8 +119,10 @@ Object.assign(I18N.en, {
 <ol>
 <li>Pick <b>layer 0</b> and click tiles onto the grid. Right-click (or “Remove”) takes a tile away.
 <b>Press and drag</b> to place or remove many tiles at once.</li>
-<li>Then pick <b>layer 1, 2 …</b> and build on top. A tile needs full support below.
-With <b>half steps</b> you can offset tiles by half a tile (like the top of the turtle).</li>
+<li>Then pick <b>layer 1, 2 …</b> and build on top. A tile must rest at least half on tiles below –
+so it can also sit <b>between two tiles</b> or hang half over the edge.</li>
+<li><b>Place between two spots:</b> point at the middle between two spots – the frame jumps there (half offset).
+With <b>fine</b> tiles always snap in half steps.</li>
 <li><b>mirror</b> places the matching tile on the other side automatically – great for symmetric shapes.</li>
 <li>At the top you see whether the number is <b>even</b> and the level is <b>solvable</b>. Use <b>▶ Test play</b> to try it right away.</li>
 <li><b>💾 Save</b> downloads a file like <code>my-level.json</code>.</li>
@@ -158,10 +162,13 @@ function cellMap(list) {
 }
 function placeProblem(x, y, z, cells) {
   if (x < 0 || y < 0 || x > GW - 2 || y > GH - 2) return "range";
+  let halt = 0;
   for (let dx = 0; dx < 2; dx++) for (let dy = 0; dy < 2; dy++) {
     if (cells.has(key(x + dx, y + dy, z))) return "overlap";
-    if (z > 0 && !cells.has(key(x + dx, y + dy, z - 1))) return "float";
+    if (z > 0 && cells.has(key(x + dx, y + dy, z - 1))) halt++;
   }
+  // mindestens zur Hälfte Halt (2 von 4 Vierteln) - wie in game.py
+  if (z > 0 && halt < 2) return "float";
   if (tiles.size >= MAX_TILES) return "full";
   return null;
 }
@@ -171,14 +178,14 @@ function removeProblem(x, y, z, cells) {
   return null;
 }
 
-// Frei = nichts liegt darauf UND links oder rechts frei (genau wie game.py)
+// Frei = nichts liegt darauf (auch teilweise/weiter oben) UND links oder rechts frei (genau wie game.py)
 function isFree(p, present) {
   const [x, y, z] = p;
   let links = false, rechts = false;
   for (const q of present) {
     const [ox, oy, oz] = q;
     if (q === p || Math.abs(oy - y) >= 2) continue;
-    if (oz === z + 1 && Math.abs(ox - x) < 2) return false;
+    if (oz > z && Math.abs(ox - x) < 2) return false;
     if (oz === z) {
       if (ox === x - 2) links = true;
       else if (ox === x + 2) rechts = true;
@@ -395,9 +402,15 @@ function pointerCell(e) {
   const px = e.clientX - r.left, py = e.clientY - r.top;
   const ua = (TW + GAP) / 2 * S, ub = (TH + GAP) / 2 * S, off = OFF * S;
   const base = PAD * S + (GZ - 1) * off - layer * off;
-  const step = $("edhalf").checked ? 1 : 2;
-  let x = Math.round(((px - base) - TW * S / 2) / ua / step) * step;
-  let y = Math.round(((py - base) - TH * S / 2) / ub / step) * step;
+  // Einrasten: normal auf ganze Plätze. Zeigt man ungefähr auf die Mitte ZWISCHEN
+  // zwei Plätzen, rastet der Stein dort ein (halber Versatz). "fein" = immer halbe Schritte.
+  const snap = v => {
+    if ($("edhalf").checked) return Math.round(v);
+    const g = 2 * Math.round(v / 2), d = v - g;
+    return Math.abs(d) > 0.6 ? g + Math.sign(d) : g;
+  };
+  let x = snap(((px - base) - TW * S / 2) / ua);
+  let y = snap(((py - base) - TH * S / 2) / ub);
   x = Math.max(0, Math.min(GW - 2, x));
   y = Math.max(0, Math.min(GH - 2, y));
   return { x: x, y: y, px: px, py: py };
@@ -475,7 +488,7 @@ function onPointerUp() {
 function dims(list) {
   if (!list.length) return { a: 0, b: 0, z: 0 };
   const xs = list.map(p => p[0]), ys = list.map(p => p[1]), zs = list.map(p => p[2]);
-  return { a: (Math.max(...xs) - Math.min(...xs)) / 2 + 1, b: (Math.max(...ys) - Math.min(...ys)) / 2 + 1, z: Math.max(...zs) + 1 };
+  return { a: Math.ceil((Math.max(...xs) - Math.min(...xs)) / 2 + 1), b: Math.ceil((Math.max(...ys) - Math.min(...ys)) / 2 + 1), z: Math.max(...zs) + 1 };
 }
 
 function renderStatus() {
