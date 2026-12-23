@@ -25,6 +25,10 @@
   #msg { flex: 1; font-size: 14px; }
   button { padding: 10px 16px; font-size: 16px; border: 0; border-radius: 6px; cursor: pointer; font-family: var(--ui-font); }
   button:disabled { opacity: 0.5; cursor: default; }
+  .btnlink { display: block; text-align: center; padding: 10px 16px; font-size: 16px; border-radius: 6px; background: #efefef;
+             color: #111; text-decoration: none; font-family: var(--ui-font); }
+  body.theme-retro .btnlink { border-radius: 0; }
+  body.theme-ocean .btnlink { border-radius: 10px; font-weight: 600; }
   #soundbtn, #themebtn { padding: 8px 10px; font-size: 18px; }
   input, select { padding: 10px; font-size: 16px; border: 0; border-radius: 6px; box-sizing: border-box; }
   .screen { max-width: 420px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -334,12 +338,12 @@
     #partnertop { flex-direction: row; }
   }
 
-  /* Handy im Hochformat: Hinweis, dass quer größere Steine gibt */
+  /* Handy im Hochformat mit kleinen Steinen: Hinweis, dass quer größere Steine gibt */
   @media (orientation: portrait) and (max-width: 700px) {
-    #game::before { content: "📱↻ Tipp: Handy quer halten – größere Steine";
+    body.smalltiles #game::before { content: "📱↻ Tipp: Handy quer halten – größere Steine";
       display: block; text-align: center; font-size: 13px; padding: 5px 8px; border-radius: 6px;
       background: var(--panel); border: 1px solid var(--panel-border); }
-    html:lang(en) #game::before { content: "📱↻ Tip: turn your phone sideways for bigger tiles"; }
+    html:lang(en) body.smalltiles #game::before { content: "📱↻ Tip: turn your phone sideways for bigger tiles"; }
   }
 
   /* Handy quer (wenig Höhe): Anzeige links als Spalte, Brett bekommt die ganze Höhe */
