@@ -1,4 +1,4 @@
-# Tile Thieves – Mahjong-Solitär online zu zweit
+# Mahjong Solitaire – online zu zweit
 
 ## Ordnerstruktur
 ```

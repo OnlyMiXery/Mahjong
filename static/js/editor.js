@@ -691,7 +691,7 @@ function applyTexts() {
   $("edhelp").innerHTML = t("ed.help");
   $("edname").placeholder = t("ed.name");
   $("edlang").textContent = LANG === "de" ? "EN" : "DE";
-  document.title = "Tile Thieves – " + t("ed.title").replace("🛠 ", "");
+  document.title = "Mahjong Solitaire – " + t("ed.title").replace("🛠 ", "");
   const sel = $("edtheme");
   sel.innerHTML = "";
   for (const id of Object.keys(THEMES)) {

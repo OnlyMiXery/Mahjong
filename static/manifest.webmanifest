@@ -1,7 +1,7 @@
 {
-  "name": "Tile Thieves",
-  "short_name": "Tile Thieves",
-  "description": "Mahjong-Solitär, allein oder zu zweit online spielen.",
+  "name": "Mahjong Solitaire",
+  "short_name": "Mahjong",
+  "description": "Mahjong Solitaire, allein oder zu zweit online spielen.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

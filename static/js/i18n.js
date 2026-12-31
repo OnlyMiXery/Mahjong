@@ -6,8 +6,8 @@
 const I18N = {
   de: {
     // Startseite
-    "home.title": "Tile Thieves",
-    "home.sub": "Mahjong-Solitär, allein oder zu zweit",
+    "home.title": "Mahjong Solitaire",
+    "home.sub": "Allein oder zu zweit",
     "home.name": "Dein Spitzname",
     "home.pin": "PIN (optional, 4–8 Ziffern)",
     "home.pinhelp": "Mit PIN ist dein Name geschützt: Niemand sonst kann ihn benutzen, und deine Punkte zählen auf allen Geräten zusammen.",
@@ -165,8 +165,8 @@ const I18N = {
     "pwa.ios": "Auf dem iPhone: Teilen-Symbol antippen und „Zum Home-Bildschirm“ wählen."
   },
   en: {
-    "home.title": "Tile Thieves",
-    "home.sub": "Mahjong solitaire, solo or for two",
+    "home.title": "Mahjong Solitaire",
+    "home.sub": "Solo or for two",
     "home.name": "Your nickname",
     "home.pin": "PIN (optional, 4–8 digits)",
     "home.pinhelp": "A PIN protects your name: nobody else can use it, and your points add up across all devices.",
