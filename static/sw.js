@@ -1,8 +1,8 @@
 // Service Worker: macht das Spiel installierbar und lädt es schneller.
 // Bei jeder neuen Version die Zahl erhöhen, dann werden alte Dateien ersetzt.
-const CACHE = "mahjong-v14";
+const CACHE = "mahjong-v15";
 const CORE = [
-  "/",
+  "/spielen",
   "/static/css/style.css",
   "/static/js/i18n.js",
   "/static/js/themes.js",
@@ -40,5 +40,5 @@ self.addEventListener("fetch", e => {
   e.respondWith(fetch(e.request).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return res;
-  }).catch(() => caches.match(e.request).then(hit => hit || caches.match("/"))));
+  }).catch(() => caches.match(e.request).then(hit => hit || caches.match("/spielen"))));
 });

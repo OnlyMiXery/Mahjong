@@ -18,6 +18,7 @@ Online (Render): gunicorn -w 1 --threads 100 -b 0.0.0.0:$PORT server:app
 """
 import functools
 import hashlib
+import json
 import os
 import random
 import re
@@ -28,7 +29,9 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask, request, send_from_directory, make_response, jsonify
+from urllib.parse import urlencode
+
+from flask import Flask, request, send_from_directory, make_response, jsonify, redirect
 from flask_socketio import SocketIO
 
 from game import Board, is_free, match_key, load_levels
@@ -948,9 +951,57 @@ def start_background():
 # =====================================================================
 # SEITEN (HTTP)
 # =====================================================================
+def build_start():
+    """Öffentliche Startseite: Vorlage static/start.html mit Levels und Adresse füllen."""
+    try:
+        with open(os.path.join(STATIC_DIR, "start.html"), encoding="utf-8") as f:
+            page = f.read()
+    except OSError:
+        return None     # Datei fehlt: "/" zeigt wie früher direkt das Spiel
+    shown = [l["id"] for l in LEVEL_LIST if l["builtin"]]
+    levels = [{"id": i, "name": LEVELS[i]["name"], "tiles": [list(t) for t in LEVELS[i]["tiles"]]} for i in shown]
+    data = json.dumps(levels, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    return page.replace("{{LEVELS}}", data).replace("{{MEISTE}}", str(max(len(l["tiles"]) for l in levels)))
+
+
+START_PAGE = build_start()
+# Eigene Adresse für Suchmaschinen. Bei eigener Domain in Render SEITEN_URL setzen, z. B. https://meinspiel.de
+SITE_URL = (os.environ.get("SEITEN_URL") or os.environ.get("RENDER_EXTERNAL_URL")
+            or "https://mahjong-multisolitaer.onrender.com").rstrip("/")
+
+
 @app.route("/")
 def index():
+    room = request.args.get("room", "")
+    if room:            # alte Einladungslinks: /?room=CODE
+        return redirect("/spielen?" + urlencode({"room": room[:8]}))
+    if START_PAGE is None:
+        return play()
+    resp = make_response(START_PAGE.replace("{{URL}}", SITE_URL))
+    resp.headers["Content-Type"] = "text/html; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@app.route("/spielen")
+def play():
+    """Das Spiel selbst."""
     return send_from_directory(STATIC_DIR, "index.html")
+
+
+@app.route("/robots.txt")
+def robots():
+    resp = make_response(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}/sitemap.xml\n")
+    resp.headers["Content-Type"] = "text/plain; charset=utf-8"
+    return resp
+
+
+@app.route("/sitemap.xml")
+def sitemap():
+    resp = make_response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                         f"<url><loc>{SITE_URL}/</loc></url></urlset>")
+    resp.headers["Content-Type"] = "application/xml; charset=utf-8"
+    return resp
 
 
 @app.route("/sw.js")

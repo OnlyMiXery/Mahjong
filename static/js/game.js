@@ -388,7 +388,7 @@ function renderLobby(s) {
   resetViews();
   lastStackLen = 0;
   $("lobbycode").textContent = s.code;
-  $("lobbylink").textContent = location.origin + "/?room=" + s.code;
+  $("lobbylink").textContent = location.origin + "/spielen?room=" + s.code;
   const box = $("lobbyplayers");
   box.innerHTML = "";
   for (const p of s.players) {
@@ -690,7 +690,7 @@ $("leavebtn").onclick = () => {
   current = null;
   resetViews();
   showScreen("home");
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", "/spielen");
   setMsg(t("game.left_room"));
   showChat(false);
 };
