@@ -47,7 +47,7 @@ const el = $("board"), wrap = $("wrap");
 const CLIENT_VERSION = 12;  // muss zur VERSION in server.py passen
 // Impressum/Datenschutz-Links auf der Startseite anzeigen? (erst einschalten,
 // wenn static/impressum.html und static/datenschutz.html ausgefüllt sind)
-const SHOW_LEGAL = false;
+const SHOW_LEGAL = true;
 const EMOTES = ["👍", "😂", "😮", "🔥", "😅", "🎉", "GG"];
 let crossAt = 0;            // Zeitpunkt des letzten Speicher-Paars zwischen zwei Spielern
 function matchKey(f) { return f[0] === "F" ? "F" : (f[0] === "J" ? "J" : f); }

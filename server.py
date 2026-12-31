@@ -45,7 +45,7 @@ socketio = SocketIO(app, async_mode="threading", ping_interval=10, ping_timeout=
 # =====================================================================
 # EINSTELLUNGEN (hier kannst du Werte anpassen)
 # =====================================================================
-VERSION = 11            # muss zu CLIENT_VERSION in static/js/game.js passen
+VERSION = 12            # muss zu CLIENT_VERSION in static/js/game.js passen
 MAX_PLAYERS = 2         # Spieler pro Raum (Bots zählen mit)
 HINTS_PER_GAME = 3      # Hinweise pro Spieler und Spiel
 STACK_MAX = 4           # so viele Steine passen in den Speicher
@@ -990,6 +990,11 @@ def impressum():
 @app.route("/datenschutz")
 def datenschutz():
     return send_from_directory(STATIC_DIR, "datenschutz.html")
+
+
+@app.route("/nutzungsbedingungen")
+def nutzungsbedingungen():
+    return send_from_directory(STATIC_DIR, "nutzungsbedingungen.html")
 
 
 # =====================================================================

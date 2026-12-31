@@ -6,7 +6,8 @@
 const I18N = {
   de: {
     // Startseite
-    "home.title": "Mahjong Solitär",
+    "home.title": "Tile Thieves",
+    "home.sub": "Mahjong-Solitär, allein oder zu zweit",
     "home.name": "Dein Spitzname",
     "home.pin": "PIN (optional, 4–8 Ziffern)",
     "home.pinhelp": "Mit PIN ist dein Name geschützt: Niemand sonst kann ihn benutzen, und deine Punkte zählen auf allen Geräten zusammen.",
@@ -21,6 +22,7 @@ const I18N = {
     "home.install": "📲 Als App installieren",
     "home.impressum": "Impressum",
     "home.privacy": "Datenschutz",
+    "home.terms": "Nutzungsbedingungen",
     // Lobby
     "lobby.code": "Raum-Code:",
     "lobby.link": "Link zum Teilen:",
@@ -163,7 +165,8 @@ const I18N = {
     "pwa.ios": "Auf dem iPhone: Teilen-Symbol antippen und „Zum Home-Bildschirm“ wählen."
   },
   en: {
-    "home.title": "Mahjong Solitaire",
+    "home.title": "Tile Thieves",
+    "home.sub": "Mahjong solitaire, solo or for two",
     "home.name": "Your nickname",
     "home.pin": "PIN (optional, 4–8 digits)",
     "home.pinhelp": "A PIN protects your name: nobody else can use it, and your points add up across all devices.",
@@ -178,6 +181,7 @@ const I18N = {
     "home.install": "📲 Install as app",
     "home.impressum": "Legal notice",
     "home.privacy": "Privacy",
+    "home.terms": "Terms of use",
     "lobby.code": "Room code:",
     "lobby.link": "Link to share:",
     "lobby.players": "Players:",
